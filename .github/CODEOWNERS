@@ -1,0 +1,12 @@
+# Code owners are requested for review automatically. Review is not mandatory while the
+# project has a single maintainer (see .github/rulesets/README.md).
+
+*                         @oteyami2001
+
+# Security-sensitive paths: pipeline, IAM, infrastructure, policies and the ledger.
+/.github/                 @oteyami2001
+/terraform/               @oteyami2001
+/policies/                @oteyami2001
+/services/ledger/         @oteyami2001
+/shared/auth/             @oteyami2001
+/SECURITY.md              @oteyami2001

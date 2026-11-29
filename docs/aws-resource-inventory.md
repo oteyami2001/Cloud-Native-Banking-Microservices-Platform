@@ -1,6 +1,6 @@
 # AWS resource inventory (dev, us-east-2)
 
-Everything the project created in account 666102401492, grouped by AWS service, with
+Everything the project created in the sandbox account, grouped by AWS service, with
 where to find it in the console and what is worth a screenshot. Names come from the
 Terraform code; the live list can be printed with the commands at the end. The screenshots
 taken so far are in [AWS console evidence](aws-console-evidence.md).
@@ -49,7 +49,7 @@ Console: **Cognito → User pools → `novabank-dev-users`**.
 
 * User pool (admin-create only, strong password policy)
 * App client `novabank-dev-spa` (authorization code + PKCE, no secret)
-* Hosted UI domain `novabank-dev-1492`
+* Hosted UI domain `novabank-dev-<last 4 digits of the account ID>`
 * Resource server with scopes read / write / admin
 * Groups: `customers`, `fraud-reviewers`, `auditors`
 
@@ -101,10 +101,10 @@ Console: **S3 → Buckets**, search `novabank`.
 
 | Bucket | Purpose |
 |---|---|
-| `novabank-tfstate-666102401492-us-east-2` | Terraform state (bootstrap) |
-| `novabank-artifacts-666102401492-us-east-2` | Lambda packages (bootstrap) |
-| `novabank-dev-site-666102401492` | Website, private behind CloudFront |
-| `novabank-dev-evidence-666102401492` | Reconciliation evidence, versioned, KMS |
+| `novabank-tfstate-<account-id>-us-east-2` | Terraform state (bootstrap) |
+| `novabank-artifacts-<account-id>-us-east-2` | Lambda packages (bootstrap) |
+| `novabank-dev-site-<account-id>` | Website, private behind CloudFront |
+| `novabank-dev-evidence-<account-id>` | Reconciliation evidence, versioned, KMS |
 
 Each has public access blocked, encryption, versioning, a lifecycle rule and a bucket policy.
 
@@ -113,7 +113,7 @@ encryption) and **Objects** under `evidence/reconciliation/`; **Permissions** sh
 "Block all public access: On".
 
 ## 7. Website: Amazon CloudFront (global)
-Console: **CloudFront → Distributions** (`d163c3lie2sp9w.cloudfront.net`, ID `E1K35PZK7Y7H8Z`).
+Console: **CloudFront → Distributions** (one distribution; domain and ID not published).
 
 * Distribution with the private S3 origin
 * Origin access control `novabank-dev-site`
@@ -165,7 +165,7 @@ aws resourcegroupstaggingapi get-resources --region us-east-1 --tag-filters Key=
 ```
 The exact Terraform list (all 182 dev resources), from a clone of the repository:
 ```bash
-cd terraform/envs/dev && terraform init -input=false -backend-config="bucket=novabank-tfstate-666102401492-us-east-2" -backend-config="region=us-east-2" >/dev/null && terraform state list
+cd terraform/envs/dev && terraform init -input=false -backend-config="bucket=novabank-tfstate-<account-id>-us-east-2" -backend-config="region=us-east-2" >/dev/null && terraform state list
 ```
 
 Synthetic data only. Blur e-mail addresses and account IDs in screenshots you publish.

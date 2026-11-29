@@ -1,0 +1,8 @@
+# Reviewed false positives (2026-11-29). Each entry is a gitleaks fingerprint.
+# docs/api-design.md:43 is a sample Idempotency-Key value in the API documentation.
+# scripts/live_smoke.py:34 is a deliberately forged, unsigned "alg: none" JWT
+# ({"alg":"none"}.{"sub":"attacker"}) used to prove the API rejects it (T03).
+38416fb7cc243d5297932e65b65bb472bb62f037:docs/api-design.md:generic-api-key:43
+8187c09525e022eafa9147c81411280f8251b5f0:scripts/live_smoke.py:jwt:34
+docs/api-design.md:generic-api-key:43
+scripts/live_smoke.py:jwt:34

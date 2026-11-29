@@ -29,18 +29,43 @@ override.tf.json
 *_override.tf
 *.auto.tfvars
 !*.example.auto.tfvars
+*.tfvars
+!*.tfvars.example
+backend.hcl
+.terraform.tfstate.lock.info
+# Plan and apply output contains ARNs and the account ID; never commit it (F-01)
+plan.json
+plan.log
+apply.log
+init.log
+drift.txt
+drift.json
+platform-outputs.json
 
 # Secrets and local config
 .env
 .env.*
 !.env.example
 *.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
 credentials*
 .aws/
+.npmrc
+.pypirc
 
 # Evidence produced locally (redact before publishing)
 evidence/local/
 artifacts/
+reports/
+
+# Editors and OS
+.DS_Store
+.idea/
+*.swp
 
 # Child-module lock files (only root modules pin provider hashes)
 terraform/modules/*/.terraform.lock.hcl

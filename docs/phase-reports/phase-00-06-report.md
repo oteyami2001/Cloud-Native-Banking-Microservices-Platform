@@ -22,10 +22,9 @@ change. Nothing was deployed; no AWS resources were created or modified.
 ## 2. AWS environment assessment
 * AWS credentials in this environment were **rejected** (`InvalidClientTokenId`),
   so no discovery could run. No AWS API call succeeded.
-* Previous projects used account `666102401492` / `us-east-2`; this is **not
-  assumed** — `expected_account_id` has no default and must be confirmed.
+* The target account was **not assumed** from previous projects — `expected_account_id` has no default and must be confirmed.
 * Safe read-only discovery: `scripts/discover_aws.sh` (CloudShell-ready).
-* **2026-11-26 update:** the owner confirmed the target from CloudShell: the same account as Projects 1–3 (ID ending `…1492`), region `us-east-2`, accessed through an assumed role (`AccountFullAccessRole`). Read-only discovery has since been run; results and risks are in [aws-discovery.md](../aws-discovery.md) (existing GitHub OIDC provider to reuse, SCP denials for GuardDuty/Security Hub/Access Analyzer/IAM aliases, no workload collisions, Lambda concurrency 400).
+* **2026-11-26 update:** the owner confirmed the target from CloudShell: a dedicated sandbox account in `us-east-2`, accessed through a temporary administrator session. Read-only discovery has since been run; the sanitized summary is in [aws-discovery.md](../aws-discovery.md) (existing GitHub OIDC provider to reuse, region-conditioned organization SCPs, no workload collisions).
 
 ## 3. Delivered (by phase)
 | Phase | Delivered |
@@ -67,7 +66,7 @@ T27–T30 need AWS. 170 tests pass, 91% coverage. Details:
 `docs/validation-scenarios.md`.
 
 ## 9. Remaining blockers (need the owner)
-1. ~~Confirm target AWS account and region~~ (done: …1492 / us-east-2); ~~run discovery~~ (done). Run `scripts/check_scp_permissions.sh` to pre-check SCPs.
+1. ~~Confirm target AWS account and region~~ (done: us-east-2); ~~run discovery~~ (done). Run `scripts/check_scp_permissions.sh` to pre-check SCPs.
 2. Approve Phase 7 bootstrap (`terraform/bootstrap`) — creates 2 S3 buckets and 4 IAM roles (+ OIDC provider if none exists).
 3. Create GitHub environments `plan`, `dev`, `cleanup` with reviewers; set `AWS_ACCOUNT_ID`/`AWS_REGION` variables.
 4. Re-verify AWS prices with the Pricing Calculator.

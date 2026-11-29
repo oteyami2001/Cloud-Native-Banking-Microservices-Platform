@@ -15,8 +15,9 @@
 # what already exists, and a re-deploy just publishes new Lambda versions.
 #
 # Usage (in CloudShell):
-#   bash rebuild_from_cloudshell.sh            # clones the repository into /tmp and runs
-#   bash scripts/rebuild_from_cloudshell.sh    # or run it from inside a clone
+#   EXPECTED_ACCOUNT=<12-digit account id> bash rebuild_from_cloudshell.sh
+#   (clones the repository into /tmp; or run scripts/rebuild_from_cloudshell.sh from a clone)
+# EXPECTED_ACCOUNT is required: the script stops unless CloudShell is signed in to that account.
 #
 # Everything is installed under /tmp because the CloudShell home directory is only 1 GB.
 # Synthetic data only. Never put real personal or financial data into this sandbox.
@@ -24,7 +25,7 @@
 set -euo pipefail
 
 REGION="${REGION:-us-east-2}"
-EXPECTED_ACCOUNT="${EXPECTED_ACCOUNT:-666102401492}"
+EXPECTED_ACCOUNT="${EXPECTED_ACCOUNT:?Set EXPECTED_ACCOUNT to the 12-digit AWS account ID you intend to deploy to, e.g. EXPECTED_ACCOUNT=123456789012 bash rebuild_from_cloudshell.sh}"
 REPO_URL="${REPO_URL:-https://github.com/oteyami2001/Cloud-Native-Banking-Microservices-Platform.git}"
 BRANCH="${BRANCH:-main}"
 TF_VERSION="1.13.4"
@@ -50,7 +51,7 @@ confirm() {
 bold "0. Pre-flight checks"
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text) || die "AWS credentials not available. Run this in AWS CloudShell."
 info "Account: $ACCOUNT   Region: $REGION"
-[ "$ACCOUNT" = "$EXPECTED_ACCOUNT" ] || die "This script is pinned to account $EXPECTED_ACCOUNT but you are in $ACCOUNT. Set EXPECTED_ACCOUNT=$ACCOUNT to override deliberately."
+[ "$ACCOUNT" = "$EXPECTED_ACCOUNT" ] || die "EXPECTED_ACCOUNT is $EXPECTED_ACCOUNT but CloudShell is signed in to $ACCOUNT. Nothing was changed."
 
 STATE_BUCKET="novabank-tfstate-${ACCOUNT}-${REGION}"
 ARTIFACT_BUCKET="novabank-artifacts-${ACCOUNT}-${REGION}"
