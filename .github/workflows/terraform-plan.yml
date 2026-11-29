@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   plan:
-    if: vars.AWS_ACCOUNT_ID != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: vars.AWS_REGION != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     environment: plan
     permissions:
@@ -52,22 +52,22 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-plan
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-plan
           role-session-name: plan-${{ github.run_id }}
       - name: Verify target account (fail closed)
         run: |
           actual=$(aws sts get-caller-identity --query Account --output text)
-          test "$actual" = "${{ vars.AWS_ACCOUNT_ID }}" || { echo "::error::Account mismatch"; exit 1; }
+          test "$actual" = "${{ secrets.AWS_ACCOUNT_ID }}" || { echo "::error::Account mismatch"; exit 1; }
       - name: Init
         run: |
           terraform -chdir="$TF_DIR" init -input=false -lockfile=readonly -no-color \
-            -backend-config="bucket=novabank-tfstate-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
+            -backend-config="bucket=novabank-tfstate-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
             -backend-config="region=${{ vars.AWS_REGION }}" > init.log 2>&1 \
             || { grep -E '^(Error|│ Error)' init.log | head -20; exit 1; }
       - name: Plan (output kept out of the public log)
         run: |
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=5m -out=tfplan \
-            -var="expected_account_id=${{ vars.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
+            -var="expected_account_id=${{ secrets.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
             -var='evidence_force_destroy=true' > plan.log 2>&1 \
             || { echo "::error::terraform plan failed; error lines only:"; grep -E 'Error:' plan.log | head -20; exit 1; }
           terraform -chdir="$TF_DIR" show -no-color tfplan > "$TF_DIR/tfplan.txt"
@@ -89,7 +89,7 @@ jobs:
       - name: Store plan in the private artifact bucket (SSE-KMS)
         if: env.STORE_PLAN == 'true'
         env:
-          BUCKET: novabank-artifacts-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}
+          BUCKET: novabank-artifacts-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}
         run: |
           cd "$TF_DIR"
           digest=$(cut -d' ' -f1 tfplan.sha256)

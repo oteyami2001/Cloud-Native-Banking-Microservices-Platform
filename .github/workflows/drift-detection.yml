@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   drift:
-    if: vars.AWS_ACCOUNT_ID != ''
+    if: vars.AWS_REGION != ''
     runs-on: ubuntu-24.04
     environment: plan
     permissions:
@@ -27,17 +27,17 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-plan
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-plan
           role-session-name: drift-${{ github.run_id }}
       - run: |
           terraform -chdir=terraform/envs/dev init -input=false -lockfile=readonly \
-            -backend-config="bucket=novabank-tfstate-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
+            -backend-config="bucket=novabank-tfstate-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
             -backend-config="region=${{ vars.AWS_REGION }}"
       - name: Detect drift (exit code 2 = drift)
         run: |
           set +e
           terraform -chdir=terraform/envs/dev plan -input=false -lock=false -detailed-exitcode -no-color -out=drift.tfplan \
-            -var="expected_account_id=${{ vars.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
+            -var="expected_account_id=${{ secrets.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
             -var='evidence_force_destroy=true' > drift.txt 2>&1
           code=$?
           set -e

@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   destroy:
-    if: vars.AWS_ACCOUNT_ID != '' && inputs.confirm == 'destroy-novabank-dev'
+    if: vars.AWS_REGION != '' && inputs.confirm == 'destroy-novabank-dev'
     runs-on: ubuntu-24.04
     environment: cleanup
     permissions:
@@ -38,15 +38,15 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-cleanup
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-cleanup
           role-session-name: cleanup-${{ github.run_id }}
       - run: |
           terraform -chdir=terraform/envs/dev init -input=false -lockfile=readonly \
-            -backend-config="bucket=novabank-tfstate-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
+            -backend-config="bucket=novabank-tfstate-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
             -backend-config="region=${{ vars.AWS_REGION }}"
       - run: |
           terraform -chdir=terraform/envs/dev destroy -auto-approve -input=false -lock-timeout=5m \
-            -var="expected_account_id=${{ vars.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
+            -var="expected_account_id=${{ secrets.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
             -var='evidence_force_destroy=true'
       - name: Verify cleanup (T30)
         run: bash scripts/verify_cleanup.sh novabank-dev >> "$GITHUB_STEP_SUMMARY"

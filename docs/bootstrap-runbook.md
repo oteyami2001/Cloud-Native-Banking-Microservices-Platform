@@ -35,8 +35,12 @@ Repository → Settings:
 * **Environments**: `plan` (no reviewers), `dev` (required reviewer = you,
   prevent self-review if a second reviewer exists), `cleanup` (required reviewer).
   Restrict `dev`/`cleanup` deployment branches to `main`.
-* **Variables** (not secrets): `AWS_ACCOUNT_ID`, `AWS_REGION`. After the first
-  apply also `API_BASE_URL`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `SITE_URL`,
+* **Secret** `AWS_ACCOUNT_ID`. The account ID is not a credential, but it is stored as a
+  secret so GitHub masks it as `***` everywhere in the public Actions logs, including inside
+  ARNs, bucket names and error messages. Never store it as a variable: variables are printed
+  in clear text.
+* **Variables**: `AWS_REGION` (also the switch that enables the AWS workflows). After the
+  first apply also `API_BASE_URL`, `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `SITE_URL`,
   `FRONTEND_BUCKET`, `FRONTEND_DISTRIBUTION_ID`.
 * Branch protection on `main`: required checks `ci`, `security-scan`.
 

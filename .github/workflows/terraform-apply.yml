@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   apply:
-    if: vars.AWS_ACCOUNT_ID != ''
+    if: vars.AWS_REGION != ''
     runs-on: ubuntu-24.04
     environment: ${{ inputs.environment }} # protected: required reviewers (BANK-SEC-016)
     permissions:
@@ -41,7 +41,7 @@ jobs:
       attestations: read
     env:
       TF_DIR: terraform/envs/${{ inputs.environment }}
-      BUCKET: novabank-artifacts-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}
+      BUCKET: novabank-artifacts-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}
     steps:
       - name: Validate inputs
         env:
@@ -72,7 +72,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-apply
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-apply
           role-session-name: apply-${{ github.run_id }}
       - name: Fetch the reviewed plan from the private artifact bucket
         env:
@@ -99,7 +99,7 @@ jobs:
       - name: Init
         run: |
           terraform -chdir="$TF_DIR" init -input=false -lockfile=readonly -no-color \
-            -backend-config="bucket=novabank-tfstate-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
+            -backend-config="bucket=novabank-tfstate-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
             -backend-config="region=${{ vars.AWS_REGION }}" > init.log 2>&1 \
             || { grep -E 'Error:' init.log | head -20; exit 1; }
       - name: Apply (output kept out of the public log)

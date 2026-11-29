@@ -104,3 +104,12 @@ def test_every_inline_checkov_skip_is_catalogued():
         found |= set(re.findall(r"#checkov:skip=(CKV2?_AWS_\d+):", tf.read_text()))
     assert found <= documented, sorted(found - documented)
     assert all(e.get("reason") and e.get("review_by") for e in catalogue["exceptions"])
+
+
+def test_account_id_only_from_a_masked_secret():
+    """F-01: repository variables are printed in clear text in public logs; secrets are masked."""
+    for wf in WORKFLOWS:
+        text = wf.read_text()
+        assert "vars.AWS_ACCOUNT_ID" not in text, f"{wf.name} reads the account ID from a clear-text variable"
+        if "role-to-assume" in text:
+            assert "secrets.AWS_ACCOUNT_ID" in text, wf.name
