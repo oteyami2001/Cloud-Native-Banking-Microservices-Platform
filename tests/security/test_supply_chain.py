@@ -75,3 +75,28 @@ def test_every_inline_checkov_skip_is_catalogued():
         found |= set(re.findall(r"#checkov:skip=(CKV2?_AWS_\d+):", tf.read_text()))
     assert found <= documented, sorted(found - documented)
     assert all(e.get("reason") and e.get("review_by") for e in catalogue["exceptions"])
+
+
+def test_main_ruleset_requires_existing_checks_and_allows_solo_merges():
+    """F-02: every required status check must match a real job name, or merges block forever."""
+    import json
+
+    ruleset = json.loads((ROOT / ".github" / "rulesets" / "main-protection.json").read_text())
+    rules = {r["type"]: r.get("parameters", {}) for r in ruleset["rules"]}
+    assert ruleset["enforcement"] == "active" and ruleset["bypass_actors"] == []
+    assert {"deletion", "non_fast_forward", "pull_request", "required_status_checks"} <= set(rules)
+    assert rules["pull_request"]["required_approving_review_count"] == 0  # sole maintainer can merge
+
+    contexts = set()
+    for name in ("ci.yml", "security-scan.yml"):
+        for job_id, job in _load(ROOT / ".github" / "workflows" / name)["jobs"].items():
+            base = job.get("name", job_id)
+            matrix = job.get("strategy", {}).get("matrix", {})
+            if matrix:
+                for values in matrix.values():
+                    contexts |= {f"{base} ({v})" for v in values}
+            else:
+                contexts.add(base)
+    required = {c["context"] for c in rules["required_status_checks"]["required_status_checks"]}
+    assert required <= contexts, sorted(required - contexts)
+    assert required == contexts, f"checks not required: {sorted(contexts - required)}"
