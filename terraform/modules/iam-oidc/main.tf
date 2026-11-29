@@ -107,6 +107,16 @@ data "aws_iam_policy_document" "state_plan" {
     actions   = ["s3:PutObject", "s3:DeleteObject"]
     resources = ["arn:aws:s3:::${var.state_bucket}/${var.state_key_prefix}*.tflock"]
   }
+  # Reviewed plans contain resource names and ARNs, so they are stored in the
+  # private, SSE-KMS artifact bucket instead of public GitHub artifacts (F-01).
+  # Write-only: the plan role cannot read them back (see the Deny below), and
+  # terraform-apply only accepts a plan with a matching SHA-256, commit and a
+  # provenance attestation from terraform-plan.yml on main.
+  statement {
+    sid       = "StoreReviewedPlans"
+    actions   = ["s3:PutObject"]
+    resources = ["arn:aws:s3:::${var.artifact_bucket}/plans/*"]
+  }
   # ReadOnlyAccess would otherwise allow reading every S3 object in the account
   # (including other projects' Terraform state). Plans only need bucket
   # configuration, never object contents outside this project's state.

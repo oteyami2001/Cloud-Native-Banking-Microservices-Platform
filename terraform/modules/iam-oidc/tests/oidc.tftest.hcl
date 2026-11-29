@@ -50,9 +50,11 @@ run "separate_roles_bound_to_repo_and_environments" {
   assert {
     condition = alltrue([
       for st in data.aws_iam_policy_document.state_plan.statement :
-      contains(coalesce(st.actions, []), "s3:PutObject") ? alltrue([for r in st.resources : endswith(r, ".tflock")]) : true
+      contains(coalesce(st.actions, []), "s3:PutObject") ? alltrue([
+        for r in st.resources : endswith(r, ".tflock") || r == "arn:aws:s3:::${var.artifact_bucket}/plans/*"
+      ]) : true
     ])
-    error_message = "The plan role may only write lock files."
+    error_message = "The plan role may only write lock files and reviewed plans under plans/ in the artifact bucket (F-01)."
   }
 }
 

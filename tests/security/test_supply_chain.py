@@ -67,6 +67,35 @@ def test_apply_verifies_plan_integrity():
     assert "sha256sum -c tfplan.sha256" in text and "planned_commit" in text
 
 
+def test_apply_verifies_plan_provenance_from_main():
+    text = (ROOT / ".github" / "workflows" / "terraform-apply.yml").read_text()
+    assert "gh attestation verify tfplan" in text
+    assert ".github/workflows/terraform-plan.yml" in text and "--source-ref refs/heads/main" in text
+    assert '["Metadata"]["sha256"]' in text  # S3 object hash must match the plan run's hash
+
+
+def test_no_sensitive_terraform_files_in_public_artifacts():
+    """F-01: plans, plan text and outputs contain ARNs and account IDs; never upload them to GitHub."""
+    forbidden = ("tfplan.txt", "/tfplan\n", "platform-outputs", "terraform.tfstate", "drift.txt", "apply.log")
+    for wf in WORKFLOWS:
+        for job in _load(wf)["jobs"].values():
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith("actions/upload-artifact@"):
+                    paths = str(step.get("with", {}).get("path", "")) + "\n"
+                    for item in forbidden:
+                        assert item not in paths, f"{wf.name} uploads {item.strip()} as a public artifact"
+
+
+def test_plan_and_apply_output_kept_out_of_public_logs():
+    plan = (ROOT / ".github" / "workflows" / "terraform-plan.yml").read_text()
+    apply = (ROOT / ".github" / "workflows" / "terraform-apply.yml").read_text()
+    drift = (ROOT / ".github" / "workflows" / "drift-detection.yml").read_text()
+    assert "> plan.log 2>&1" in plan and "scripts/plan_summary.py" in plan
+    assert "tail -n 40 tfplan.txt" not in plan
+    assert "> apply.log 2>&1" in apply
+    assert "scripts/plan_summary.py" in drift and "head -100" not in drift
+
+
 def test_every_inline_checkov_skip_is_catalogued():
     catalogue = yaml.safe_load((ROOT / "policies" / "exceptions" / "checkov.yaml").read_text())
     documented = {e["check_id"] for e in catalogue["exceptions"]}
@@ -75,3 +104,12 @@ def test_every_inline_checkov_skip_is_catalogued():
         found |= set(re.findall(r"#checkov:skip=(CKV2?_AWS_\d+):", tf.read_text()))
     assert found <= documented, sorted(found - documented)
     assert all(e.get("reason") and e.get("review_by") for e in catalogue["exceptions"])
+
+
+def test_account_id_only_from_a_masked_secret():
+    """F-01: repository variables are printed in clear text in public logs; secrets are masked."""
+    for wf in WORKFLOWS:
+        text = wf.read_text()
+        assert "vars.AWS_ACCOUNT_ID" not in text, f"{wf.name} reads the account ID from a clear-text variable"
+        if "role-to-assume" in text:
+            assert "secrets.AWS_ACCOUNT_ID" in text, wf.name

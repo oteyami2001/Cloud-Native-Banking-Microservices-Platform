@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   deploy:
-    if: vars.AWS_ACCOUNT_ID != '' && vars.FRONTEND_BUCKET != ''
+    if: vars.AWS_REGION != '' && vars.FRONTEND_BUCKET != ''
     runs-on: ubuntu-24.04
     environment: dev
     permissions:
@@ -35,7 +35,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-deploy
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-deploy
           role-session-name: frontend-${{ github.run_id }}
       - run: |
           aws s3 sync frontend/dist "s3://${{ vars.FRONTEND_BUCKET }}" --delete --cache-control "public,max-age=300"

@@ -1,7 +1,14 @@
 name: terraform-apply
 
 # Applies a previously generated plan after environment approval.
-# Fails closed if the plan artifact, checksum or source commit do not match.
+# Fails closed unless ALL of these match:
+#   * the SHA-256 published by the plan run (GitHub artifact, metadata only),
+#   * the SHA-256 stored with the private S3 object and the object itself,
+#   * the source commit (plan commit == the commit being applied),
+#   * a GitHub build-provenance attestation proving the plan was produced by
+#     terraform-plan.yml on refs/heads/main of this repository.
+# The plan is read from the private, SSE-KMS artifact bucket; nothing sensitive is
+# uploaded to GitHub, and apply output is kept out of the public log (F-01).
 
 on:
   workflow_dispatch:
@@ -24,15 +31,17 @@ concurrency:
 
 jobs:
   apply:
-    if: vars.AWS_ACCOUNT_ID != ''
+    if: vars.AWS_REGION != ''
     runs-on: ubuntu-24.04
     environment: ${{ inputs.environment }} # protected: required reviewers (BANK-SEC-016)
     permissions:
       contents: read
       id-token: write
       actions: read
+      attestations: read
     env:
       TF_DIR: terraform/envs/${{ inputs.environment }}
+      BUCKET: novabank-artifacts-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}
     steps:
       - name: Validate inputs
         env:
@@ -47,28 +56,71 @@ jobs:
           terraform_wrapper: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: tfplan-${{ inputs.environment }}
+          name: tfplan-meta-${{ inputs.environment }}
           run-id: ${{ inputs.plan_run_id }}
           github-token: ${{ github.token }}
           path: ${{ env.TF_DIR }}
-      - name: Verify plan integrity (fail closed)
+      - name: Check plan metadata (commit and run)
+        env:
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
         run: |
           cd "$TF_DIR"
-          sha256sum -c tfplan.sha256
           planned_commit=$(python3 -c 'import json;print(json.load(open("tfplan.meta.json"))["commit"])')
+          planned_run=$(python3 -c 'import json;print(json.load(open("tfplan.meta.json"))["run_id"])')
           test "$planned_commit" = "$GITHUB_SHA" || { echo "::error::Plan was generated from $planned_commit, not $GITHUB_SHA"; exit 1; }
+          test "$planned_run" = "$PLAN_RUN_ID" || { echo "::error::Plan metadata belongs to run $planned_run"; exit 1; }
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-apply
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-apply
           role-session-name: apply-${{ github.run_id }}
-      - run: |
-          terraform -chdir="$TF_DIR" init -input=false -lockfile=readonly \
-            -backend-config="bucket=novabank-tfstate-${{ vars.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
-            -backend-config="region=${{ vars.AWS_REGION }}"
-      - run: terraform -chdir="$TF_DIR" apply -input=false -lock-timeout=5m tfplan
-      - run: terraform -chdir="$TF_DIR" output -json platform > platform-outputs.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: platform-outputs-${{ inputs.environment }}
-          path: platform-outputs.json
+      - name: Fetch the reviewed plan from the private artifact bucket
+        env:
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          cd "$TF_DIR"
+          key="plans/$ENVIRONMENT/$PLAN_RUN_ID/tfplan"
+          aws s3api get-object --bucket "$BUCKET" --key "$key" tfplan > object.json
+          stored=$(python3 -c 'import json;print(json.load(open("object.json"))["Metadata"]["sha256"])')
+          rm -f object.json
+          expected=$(cut -d' ' -f1 tfplan.sha256)
+          test "$stored" = "$expected" || { echo "::error::S3 object metadata hash does not match the plan run"; exit 1; }
+      - name: Verify plan integrity and provenance (fail closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$TF_DIR"
+          sha256sum -c tfplan.sha256
+          gh attestation verify tfplan --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/terraform-plan.yml" \
+            --source-ref refs/heads/main > /dev/null
+          echo "Plan integrity: SHA-256, commit, run and provenance verified." >> "$GITHUB_STEP_SUMMARY"
+      - name: Init
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false -lockfile=readonly -no-color \
+            -backend-config="bucket=novabank-tfstate-${{ secrets.AWS_ACCOUNT_ID }}-${{ vars.AWS_REGION }}" \
+            -backend-config="region=${{ vars.AWS_REGION }}" > init.log 2>&1 \
+            || { grep -E 'Error:' init.log | head -20; exit 1; }
+      - name: Apply (output kept out of the public log)
+        env:
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          set +e
+          terraform -chdir="$TF_DIR" apply -input=false -no-color -lock-timeout=5m tfplan > apply.log 2>&1
+          code=$?
+          set -e
+          prefix="plans/$ENVIRONMENT/$PLAN_RUN_ID"
+          aws s3 cp --only-show-errors --sse aws:kms apply.log "s3://$BUCKET/$prefix/apply-$GITHUB_RUN_ID.log"
+          terraform -chdir="$TF_DIR" output -json platform > platform-outputs.json 2>/dev/null \
+            && aws s3 cp --only-show-errors --sse aws:kms platform-outputs.json "s3://$BUCKET/outputs/$ENVIRONMENT/platform-outputs.json"
+          rm -f platform-outputs.json
+          { echo "## Terraform apply"; grep -E '^Apply complete!' apply.log || echo "Apply did not complete."; \
+            echo; echo "Full log stored privately under \`$prefix/\`."; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" != "0" ]; then
+            echo "::error::terraform apply failed; error lines only:"
+            grep -E 'Error:' apply.log | head -20
+          fi
+          rm -f apply.log
+          exit "$code"

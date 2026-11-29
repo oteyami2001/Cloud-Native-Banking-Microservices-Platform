@@ -7,10 +7,18 @@
 Prerequisites: bootstrap complete, GitHub environments and variables set,
 explicit owner approval for each apply (done for dev on 2026-11-26).
 
-1. **Plan**: run `terraform-plan` (dispatch). Review the step summary and the
-   `tfplan.txt` artifact. First dev apply created 182 resources (2026-11-26).
+1. **Plan**: run `terraform-plan` (dispatch from `main`). The public step summary shows
+   resource counts by type only. The full plan (`tfplan`, `tfplan.txt`) is stored in the
+   private, SSE-KMS artifact bucket under `plans/dev/<run id>/`; review it from CloudShell:
+   `aws s3 cp s3://<artifact bucket>/plans/dev/<run id>/tfplan.txt - | less`.
+   GitHub only receives the SHA-256, the S3 location and a provenance attestation.
+   First dev apply created 182 resources (2026-11-26).
 2. **Apply**: run `terraform-apply` with the plan run id; approve the `dev`
-   environment. The job verifies plan checksum and commit before applying.
+   environment. The job fetches the plan from the private bucket and fails closed unless
+   the SHA-256 (GitHub metadata and S3 object metadata), the commit, the run id and the
+   provenance attestation (terraform-plan.yml on `main`) all match. Apply output and
+   platform outputs are stored privately (`plans/…/apply-<run>.log`, `outputs/dev/`);
+   the public summary shows only the "Apply complete" line.
 3. **Seed**: create GL-1000 (idempotent) with the ledger role or an admin session:
    `LEDGER_TABLE=novabank-dev-ledger IDEMPOTENCY_TABLE=novabank-dev-idempotency python scripts/seed_demo_data.py`.
 4. **Build**: `build-services` runs on merge to main (or dispatch). Note its run id.

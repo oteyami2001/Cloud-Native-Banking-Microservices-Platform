@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   reconcile:
-    if: vars.AWS_ACCOUNT_ID != ''
+    if: vars.AWS_REGION != ''
     runs-on: ubuntu-24.04
     environment: dev
     permissions:
@@ -23,7 +23,7 @@ jobs:
       - uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
           aws-region: ${{ vars.AWS_REGION }}
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/novabank-github-deploy
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/novabank-github-deploy
           role-session-name: reconcile-${{ github.run_id }}
       - name: Invoke ledger reconciliation
         run: |

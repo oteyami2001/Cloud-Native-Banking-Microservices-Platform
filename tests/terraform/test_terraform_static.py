@@ -87,7 +87,7 @@ def test_every_root_pins_provider_and_validates_account():
 
 
 def test_no_persistent_compute_in_mvp():
-    forbidden = ("aws_nat_gateway", "aws_lb\"", "aws_instance", "aws_eks_cluster", "aws_rds_cluster", "aws_ecs_service")
+    forbidden = ("aws_nat_gateway", 'aws_lb"', "aws_instance", "aws_eks_cluster", "aws_rds_cluster", "aws_ecs_service")
     for path in (TF / "modules").rglob("*.tf"):
         text = path.read_text()
         for res in forbidden:
@@ -123,3 +123,16 @@ def test_no_plan_time_generated_files():
     for path in (TF / "modules").rglob("*.tf"):
         assert 'data "archive_file"' not in path.read_text(), path
     assert (TF / "modules" / "lambda-service" / "placeholder.zip").is_file()
+
+
+def test_plan_role_can_only_write_plans_to_the_artifact_bucket():
+    """F-01: the plan role (reachable from same-repo pull requests) may store plans
+    privately, but only under plans/, write-only, and never in the state bucket."""
+
+    oidc = (TF / "modules" / "iam-oidc" / "main.tf").read_text()
+    plan_doc = oidc.split('data "aws_iam_policy_document" "state_plan"')[1].split('resource "aws_iam_role_policy" "state_plan"')[0]
+    store = plan_doc.split('sid       = "StoreReviewedPlans"')[1].split("statement {")[0]
+    assert 'actions   = ["s3:PutObject"]' in store
+    assert 'resources = ["arn:aws:s3:::${var.artifact_bucket}/plans/*"]' in store
+    assert "s3:GetObject" not in store and "s3:DeleteObject" not in store
+    assert "DenyObjectReadsOutsideProjectState" in plan_doc  # still cannot read plans back
