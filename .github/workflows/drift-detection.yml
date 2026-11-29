@@ -36,15 +36,23 @@ jobs:
       - name: Detect drift (exit code 2 = drift)
         run: |
           set +e
-          terraform -chdir=terraform/envs/dev plan -input=false -lock=false -detailed-exitcode -no-color \
+          terraform -chdir=terraform/envs/dev plan -input=false -lock=false -detailed-exitcode -no-color -out=drift.tfplan \
             -var="expected_account_id=${{ vars.AWS_ACCOUNT_ID }}" -var="region=${{ vars.AWS_REGION }}" \
-            -var='evidence_force_destroy=true' > drift.txt
+            -var='evidence_force_destroy=true' > drift.txt 2>&1
           code=$?
           set -e
           if [ "$code" = "2" ]; then
-            { echo "## Infrastructure drift detected"; echo '```'; grep -E '^\s+[~+-]|# ' drift.txt | head -100; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            # Counts by resource type only; names and values stay out of the public summary (F-01).
+            terraform -chdir=terraform/envs/dev show -json drift.tfplan > drift.json
+            python3 scripts/plan_summary.py drift.json | sed 's/^## Terraform plan (sanitized)/## Infrastructure drift detected (sanitized)/' >> "$GITHUB_STEP_SUMMARY"
+            rm -f drift.json drift.txt
             echo "::error::Infrastructure drift detected in dev"
             exit 1
           fi
-          test "$code" = "0"
+          if [ "$code" != "0" ]; then
+            echo "::error::terraform plan failed; error lines only:"
+            grep -E 'Error:' drift.txt | head -20
+            exit 1
+          fi
+          rm -f drift.txt
           echo "No drift detected." >> "$GITHUB_STEP_SUMMARY"

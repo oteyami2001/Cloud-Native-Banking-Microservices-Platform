@@ -67,6 +67,35 @@ def test_apply_verifies_plan_integrity():
     assert "sha256sum -c tfplan.sha256" in text and "planned_commit" in text
 
 
+def test_apply_verifies_plan_provenance_from_main():
+    text = (ROOT / ".github" / "workflows" / "terraform-apply.yml").read_text()
+    assert "gh attestation verify tfplan" in text
+    assert ".github/workflows/terraform-plan.yml" in text and "--source-ref refs/heads/main" in text
+    assert '["Metadata"]["sha256"]' in text  # S3 object hash must match the plan run's hash
+
+
+def test_no_sensitive_terraform_files_in_public_artifacts():
+    """F-01: plans, plan text and outputs contain ARNs and account IDs; never upload them to GitHub."""
+    forbidden = ("tfplan.txt", "/tfplan\n", "platform-outputs", "terraform.tfstate", "drift.txt", "apply.log")
+    for wf in WORKFLOWS:
+        for job in _load(wf)["jobs"].values():
+            for step in job.get("steps", []):
+                if str(step.get("uses", "")).startswith("actions/upload-artifact@"):
+                    paths = str(step.get("with", {}).get("path", "")) + "\n"
+                    for item in forbidden:
+                        assert item not in paths, f"{wf.name} uploads {item.strip()} as a public artifact"
+
+
+def test_plan_and_apply_output_kept_out_of_public_logs():
+    plan = (ROOT / ".github" / "workflows" / "terraform-plan.yml").read_text()
+    apply = (ROOT / ".github" / "workflows" / "terraform-apply.yml").read_text()
+    drift = (ROOT / ".github" / "workflows" / "drift-detection.yml").read_text()
+    assert "> plan.log 2>&1" in plan and "scripts/plan_summary.py" in plan
+    assert "tail -n 40 tfplan.txt" not in plan
+    assert "> apply.log 2>&1" in apply
+    assert "scripts/plan_summary.py" in drift and "head -100" not in drift
+
+
 def test_every_inline_checkov_skip_is_catalogued():
     catalogue = yaml.safe_load((ROOT / "policies" / "exceptions" / "checkov.yaml").read_text())
     documented = {e["check_id"] for e in catalogue["exceptions"]}
