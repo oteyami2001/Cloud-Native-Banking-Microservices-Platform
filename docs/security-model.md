@@ -35,11 +35,34 @@ protection, safe error messages, security headers, fail-closed dependencies, ide
 | TFLint 0.58 + AWS ruleset 0.40 | Terraform | 0 issues (2 fixed) |
 | zizmor 1.11 | Workflows | 0 low/medium/high (1 high fixed: `workflow_run` trigger) |
 | actionlint 1.7.7 | Workflows | 0 findings |
-| pip-audit, gitleaks, CodeQL, dependency review | CI only | Run in `security-scan.yml` (not yet executed in GitHub) |
+| pip-audit, gitleaks, CodeQL, dependency review | CI only | Run in `security-scan.yml` on every push and pull request |
 
 Trivy was planned for IaC/dependency scanning, but its release artifacts could not be
 retrieved from this environment, so it is not wired into CI; Checkov + TFLint cover IaC and
 pip-audit covers Python dependencies.
+
+## Public repository hardening (2026-11-29)
+The repository is public so that reviewers can read the code. That makes GitHub Actions
+logs, job summaries and artifacts public too, so the pipeline is designed not to publish
+anything that identifies the cloud environment.
+Status: the first two items arrive with the F-01 pipeline change (pull request #1, plus an
+approved bootstrap update for the plan role); the ruleset is active once imported in the
+repository settings.
+
+* **Plans and outputs stay private.** Terraform plans, plan text, apply logs and platform
+  outputs are written to a private, versioned, SSE-KMS bucket. Public job summaries show
+  resource counts by type only (`scripts/plan_summary.py`).
+* **Reviewed-plan integrity.** Apply accepts a plan only if its SHA-256 (published by the
+  plan run and stored with the object), its commit, its run id and a build-provenance
+  attestation from `terraform-plan.yml` on `main` all match.
+* **Branch protection.** A ruleset for `main` (`.github/rulesets/`) blocks force pushes and
+  deletion and requires pull requests with all CI and security checks passing.
+* **Governance.** [SECURITY.md](../SECURITY.md) (private vulnerability reporting),
+  CODEOWNERS, Dependabot for Actions, Python, npm and Terraform, a stricter `.gitignore`,
+  and reviewed gitleaks false positives in `.gitleaksignore`.
+* **Sanitized documentation.** Public docs and screenshots omit account identifiers,
+  organization and policy identifiers, role names, resource IDs and resources belonging to
+  other projects. Git history is preserved; nothing was rewritten.
 
 ## Audit evidence
 Deterministic JSON per event and per reconciliation run with SHA-256 in a versioned bucket;

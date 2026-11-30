@@ -96,6 +96,14 @@ Terraform (offline): `make tf-validate tf-test`. Security scans: `make security`
 [Bootstrap](docs/bootstrap-runbook.md) · [Deployment](docs/deployment-runbook.md) ·
 [DR](docs/disaster-recovery.md) · [AWS console screenshots](docs/aws-console-evidence.md) · [Evidence log](docs/portfolio-evidence.md) · [Final report](docs/phase-reports/final-report.md)
 
+## Security
+Synthetic sandbox; the AWS environment has been decommissioned and there are no live
+endpoints. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+The pipeline uses GitHub OIDC (no stored cloud keys), protected environments with
+approval, SHA-pinned actions, signed build provenance, and keeps Terraform plans and
+outputs out of public logs and artifacts. Details: [security model](docs/security-model.md)
+· [threat model](docs/threat-model.md) · [control catalogue](policies/security-controls.yaml).
+
 ## Guardrails
 No AWS changes without approval · no force-push or unapproved merges · no real
 financial data · integer minor units only · no partial or duplicate postings ·

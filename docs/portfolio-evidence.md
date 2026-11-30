@@ -66,7 +66,7 @@ Redact account IDs and other identifiers before publishing.
 | drift-detection ×2 | [45947157411](https://github.com/oteyami2001/Cloud-Native-Banking-Microservices-Platform/actions/runs/45947157411), [45947178232](https://github.com/oteyami2001/Cloud-Native-Banking-Microservices-Platform/actions/runs/45947178232) | **No drift detected**: `terraform plan -detailed-exitcode` returned 0 against live dev (182 resources) |
 | Point-in-time restore drill (owner, CloudShell) | 2026-11-27 | Drill 1: `novabank-dev-{ledger,transfers}` restored to 05:10:00Z in **4 min 9 s**, but the verifier could not run (Python 3.11 in CloudShell lacked pip) and the copies were deleted unchecked. Drill 2: restored in **2 min 20 s**; `scripts/verify_restore.py` (read-only) → **BALANCED**, 5 accounts / 6 journals / 2 transfers, assets = liabilities = $25,350.00; ****EJKY $4,600 and ****HZBQ $6,500 (state before the 05:11:10Z $10 transfer, proving the point in time). Temporary tables deleted. Live tables untouched |
 
-Dev endpoints (non-secret, **removed 2026-11-28 by T30**; a rebuild gets new ones): API `https://z1czl3y3jh.execute-api.us-east-2.amazonaws.com`, site `https://d163c3lie2sp9w.cloudfront.net`, Cognito domain `https://novabank-dev-1492.auth.us-east-2.amazoncognito.com`.
+Dev endpoints (API Gateway, CloudFront site and Cognito hosted UI) were **removed on 2026-11-28 by T30**; a rebuild gets new ones. Their addresses are not published.
 
 ## 2026-11-28 — Teardown (T30)
 | Evidence | Run / date | Result |
